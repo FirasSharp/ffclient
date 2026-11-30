@@ -13,8 +13,10 @@ jobs:
   goreleaser:
     runs-on: ubuntu-latest
     steps:
-      - name: Versioning
-        run: bash ${{ github.workspace }}/myHelloWorld.sh
+      - name: Set Version informations
+        shell: bash
+        working-directory: ./
+        run: ./myHelloWorld.sh
       - uses: actions/checkout@v3
         with:
           fetch-depth: 0
