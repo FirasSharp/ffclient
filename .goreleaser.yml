@@ -1,8 +1,5 @@
 project_name: ffclient
 version: 2
-
-
-
 builds:
   - env:
       - CGO_ENABLED=0

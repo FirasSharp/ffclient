@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v3
         with:
           fetch-depth: 0
-      - name: Set Version informations
+      - name: Set version.json
         shell: bash
         working-directory: ./
         run: ./myHelloWorld.sh

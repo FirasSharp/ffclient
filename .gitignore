@@ -27,3 +27,5 @@ go.work.sum
 input.txt
 
 dist
+
+version.json
