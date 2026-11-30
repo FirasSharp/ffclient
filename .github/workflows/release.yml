@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Versioning
-        run: bash myHelloWorld.sh
+        run: bash ${{ github.workspace }}/myHelloWorld.sh
       - uses: actions/checkout@v3
         with:
           fetch-depth: 0
