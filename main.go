@@ -25,11 +25,13 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"time"
+
+	_ "embed"
 
 	"github.com/FirasSharp/ffclient/cmd"
 	"github.com/SAP/jenkins-library/pkg/log"
@@ -38,33 +40,52 @@ import (
 
 // Options contains the configuration options for the download client
 type Options struct {
-	SavePath  string // Destination directory for downloaded files
-	InputFile string // Text file containing URLs to download (one per line)
-	Links     string // Comma-separated URLs to download
-	Concurrency   uint8
+	SavePath    string // Destination directory for downloaded files
+	InputFile   string // Text file containing URLs to download (one per line)
+	Links       string // Comma-separated URLs to download
+	Concurrency uint8
 }
 
 var opts Options
 
-// Version information that will be set during build
-var (
-	version = "0.1.2-dev" // default version for development builds
-	commit  = "none"      // git commit hash
-	date    = "unknown"   // build date
-)
+//go:embed buildinfo.json
+var versionJSON []byte
 
-// rootCmd defines the main command for the ffclient application
-var rootCmd = &cobra.Command{
-	Use:     "ff",
-	Short:   "Client for multi download from https://fuckingfast.co/",
-	Long:    `Client made to download multiple files from the https://fuckingfast.co/ hosting service.`,
-	Version: fmt.Sprintf("%s\ncommit: %s\nbuilt: %s", version, getCommit(), getDate()),
-	Run: func(_ *cobra.Command, _ []string) {
-		if err := cmd.ExecuteMultiDownload(opts.SavePath, opts.InputFile, opts.Links, opts.Concurrency); err != nil {
-			log.Entry().WithError(err).Fatal()
-		}
-		log.Entry().Info("Successfully executed!")
-	},
+type BuildInfo struct {
+	Version    string    `json:"version"`
+	CommitHash string    `json:"commitHash"`
+	BuildTime  time.Time `json:"buildTime"`
+}
+
+var buildInfo = new(BuildInfo)
+
+var rootCmd *cobra.Command
+
+func init() {
+	buildInfoData, err := os.ReadFile("buildinfo.json")
+	if err != nil {
+		log.Entry().Errorf("Error reading build info: %v\n", err)
+		return
+	}
+
+	if err := json.Unmarshal(buildInfoData, &buildInfo); err != nil {
+		log.Entry().Errorf("Error unmarshaling build info: %v\n", err)
+		return
+	}
+
+	// rootCmd defines the main command for the ffclient application
+	rootCmd = &cobra.Command{
+		Use:     "ff",
+		Short:   "Client for multi download from https://fuckingfast.co/",
+		Long:    `Client made to download multiple files from the https://fuckingfast.co/ hosting service.`,
+		Version: fmt.Sprintf("%s\ncommit: %s\nbuilt: %s", buildInfo.Version, buildInfo.CommitHash, buildInfo.BuildTime),
+		Run: func(_ *cobra.Command, _ []string) {
+			if err := cmd.ExecuteMultiDownload(opts.SavePath, opts.InputFile, opts.Links, opts.Concurrency); err != nil {
+				log.Entry().WithError(err).Fatal()
+			}
+			log.Entry().Info("Successfully executed!")
+		},
+	}
 }
 
 // main is the entry point for the application
@@ -74,6 +95,7 @@ func main() {
 		log.Entry().Errorf("Error getting download path: %v\n", err)
 		return
 	}
+
 	rootCmd.Flags().StringVarP(&opts.SavePath, "savePath", "s", currentPath, "Destination directory for downloaded files.")
 	rootCmd.Flags().StringVarP(&opts.InputFile, "inputFile", "i", "", "Text file containing URLs to download (one fuckingfast.co URL per line)")
 	rootCmd.Flags().StringVarP(&opts.Links, "links", "l", "", "Comma-separated fuckingfast.co URLs (e.g., \"https://fuckingfast.co/file1,https://fuckingfast.co/file2\")")
@@ -95,44 +117,6 @@ func main() {
 		log.Entry().Error(err)
 		os.Exit(1)
 	}
-}
-
-// getCommit returns the git commit hash for the current build.
-// It first checks the build-time set commit variable, and if not available,
-// falls back to reading build info to get the VCS revision.
-// Returns the short (7-character) commit hash if available.
-func getCommit() string {
-	if commit != "" && commit != "none" {
-		return commit
-	}
-	if info, ok := debug.ReadBuildInfo(); ok {
-		for _, setting := range info.Settings {
-			if setting.Key == "vcs.revision" {
-				return setting.Value[:7] // return short commit hash
-			}
-		}
-	}
-	return commit
-}
-
-// getDate returns the build date in a human-readable format.
-// It first checks the build-time set date variable, and if not available,
-// falls back to reading build info to get the VCS time.
-// Returns the current time if no build date information is available.
-func getDate() string {
-	if date != "" && date != "unknown" {
-		return date
-	}
-	if info, ok := debug.ReadBuildInfo(); ok {
-		for _, setting := range info.Settings {
-			if setting.Key == "vcs.time" {
-				if t, err := time.Parse(time.RFC3339, setting.Value); err == nil {
-					return t.Format("2006-01-02 15:04:05")
-				}
-			}
-		}
-	}
-	return time.Now().Format("2006-01-02 15:04:05")
 }
 
 // getCurrentPath returns current path

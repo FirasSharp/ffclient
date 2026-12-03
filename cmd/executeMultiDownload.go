@@ -26,7 +26,6 @@ package cmd
 
 import (
 	"bufio"
-	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -35,7 +34,6 @@ import (
 	"github.com/SAP/jenkins-library/pkg/log"
 	"github.com/vbauerster/mpb/v8"
 	"github.com/vbauerster/mpb/v8/decor"
-	"net/http"
 )
 
 // failureInfo contains information about a failed download attempt
@@ -136,11 +134,7 @@ func download(ffs []*pkg.FFDownloader, wg *sync.WaitGroup, savePath string) {
 	downloadProgressBar := mpb.New(mpb.WithWaitGroup(wg))
 	wg.Add(len(ffs))
 	for _, ff := range ffs {
-		size, err := getFileSize(ff.DownloadUrl())
-		if err != nil {
-			failure.report(ff.PageUrl(), err)
-			continue
-		}
+		size := ff.FileSize()
 		bar := downloadProgressBar.AddBar(size,
 			mpb.PrependDecorators(
 				decor.Name(ff.FileName(), decor.WCSyncSpaceR),
@@ -244,25 +238,4 @@ func getUrlsFromFile(inputFilePath string) ([]string, error) {
 func getUrlsFromString(links string) ([]string, error) {
 	urls := strings.Split(links, ",")
 	return urls, nil
-}
-
-// getFileSize retrieves the size of a remote file via HTTP HEAD request.
-// Takes a URL and returns the file size in bytes or an error if the request fails.
-func getFileSize(url string) (int64, error) {
-	resp, err := http.Get(url)
-	if err != nil {
-		return -1, err
-	}
-
-	resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return -1, fmt.Errorf("server returned: %s", resp.Status)
-	}
-
-	if resp.ContentLength > 0 {
-		return resp.ContentLength, nil
-	}
-
-	return -1, fmt.Errorf("Content-Length not provided")
 }

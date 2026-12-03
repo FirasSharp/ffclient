@@ -37,6 +37,7 @@ import (
 	"os"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/SAP/jenkins-library/pkg/log"
 	"github.com/vbauerster/mpb/v8"
 	_ "github.com/vbauerster/mpb/v8/decor"
 )
@@ -59,6 +60,7 @@ type FFDownloader struct {
 	downloadUrl string
 	isValid     bool
 	fileName    string
+	fileSize    int64
 }
 
 // NewFF creates a new FFDownloader instance and validates the provided page URL.
@@ -101,7 +103,7 @@ func (ff *FFDownloader) validateAndPrepareDownload(spinner *mpb.Bar) error {
 		return errors.New("Invalid Url!")
 	}
 
-	fileName, err := ff.getFileName()
+	err := ff.setFileName()
 	if err != nil {
 		return err
 	}
@@ -111,10 +113,9 @@ func (ff *FFDownloader) validateAndPrepareDownload(spinner *mpb.Bar) error {
 		return err
 	}
 
+	err = ff.setFileSize()
+
 	ff.isValid = true
-
-	ff.fileName = fileName
-
 	return nil
 }
 
@@ -126,8 +127,8 @@ func (ff *FFDownloader) Download(path string, bar *mpb.Bar) error {
 		Proxy:     http.ProxyFromEnvironment,
 		Protocols: new(http.Protocols),
 	}
-	t.Protocols.SetHTTP1(true) // using http 1.1 so concurrent requests use each their own connection and improve download speed 
-	c := &http.Client{Transport: t} 
+	t.Protocols.SetHTTP1(true) // using http 1.1 so concurrent requests use each their own connection and improve download speed
+	c := &http.Client{Transport: t}
 
 	req, err := http.NewRequest(http.MethodGet, ff.DownloadUrl(), nil)
 	if err != nil {
@@ -200,15 +201,19 @@ func (ff *FFDownloader) extractDownloadURL(sourcePath string) error {
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		log.Entry().Warnf("Issue with fetching %s, status code %v", pageUrl, resp.StatusCode)
+		return fmt.Errorf("Issue with fetching %s, status code %v", pageUrl, resp.StatusCode)
+	}
 
 	ff.downloadUrl = resp.Header.Get("Hx-Redirect")
 
 	return nil
 }
 
-// getFileName retrieves the content of the page URL.
+// setFileName retrieves the content of the page URL.
 // Returns the title or an error.
-func (ff *FFDownloader) getFileName() (string, error) {
+func (ff *FFDownloader) setFileName() error {
 
 	req, err := http.NewRequest("GET", ff.pageUrl, nil)
 	req.Header.Set("Accept", "*/*")
@@ -221,14 +226,46 @@ func (ff *FFDownloader) getFileName() (string, error) {
 	resp, err := client.Do(req)
 	defer resp.Body.Close()
 	if err != nil {
-		return "", err
+		return err
+	}
+
+	if resp.StatusCode != 200 {
+		log.Entry().Warnf("Issue with fetching %s , status code %v", ff.pageUrl, resp.StatusCode)
+		return fmt.Errorf("Issue with fetching %s , status code %v", ff.pageUrl, resp.StatusCode)
 	}
 
 	doc, err := goquery.NewDocumentFromReader(resp.Body)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	title := strings.TrimSpace(doc.Find("span.text-xl").First().Text())
-	return title, nil
+	ff.fileName = title
+	return nil
+}
+
+// setFileSize retrieves the size of a remote file via HTTP GET request.
+// Takes a URL and returns the file size in bytes or an error if the request fails.
+func (ff *FFDownloader) setFileSize() error {
+	resp, err := client.Get(ff.DownloadUrl())
+	if err != nil {
+		return err
+	}
+
+	resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("server returned: %s", resp.Status)
+	}
+
+	if resp.ContentLength > 0 {
+		ff.fileSize = resp.ContentLength
+		return nil
+	}
+
+	return fmt.Errorf("Content-Length not provided")
+}
+
+func (ff *FFDownloader) FileSize() int64 {
+	return ff.fileSize
 }
