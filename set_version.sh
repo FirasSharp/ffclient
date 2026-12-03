@@ -1,7 +1,7 @@
-cat <<EOF >> version.json
+cat <<EOF >> buildinfo.json
 {
     "version": "${1}",
-    "commit_hash": "${2}",
-    "time": "$(date --utc +%FT%TZ)"
+    "commitHash": "${2}",
+    "buildTime": "$(date --utc +%FT%TZ)"
 }
 EOF
