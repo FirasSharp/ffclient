@@ -19,7 +19,12 @@ jobs:
       - name: Generate Build Info
         shell: bash
         working-directory: ./
-        run: ./generateBuildInfo.sh $GITHUB_REF $GITHUB_SHA
+        run: |
+          pwd
+          ls -la
+          echo $GITHUB_REF
+          echo $GITHUB_SHA
+          ./generateBuildInfo.sh $GITHUB_REF $GITHUB_SHA
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.0'
