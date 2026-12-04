@@ -49,7 +49,7 @@ type Options struct {
 var opts Options
 
 //go:embed buildinfo.json
-var versionJSON []byte
+var buildInfoJson []byte
 
 type BuildInfo struct {
 	Version    string    `json:"version"`
@@ -62,13 +62,8 @@ var buildInfo = new(BuildInfo)
 var rootCmd *cobra.Command
 
 func init() {
-	buildInfoData, err := os.ReadFile("buildinfo.json")
-	if err != nil {
-		log.Entry().Errorf("Error reading build info: %v\n", err)
-		return
-	}
 
-	if err := json.Unmarshal(buildInfoData, &buildInfo); err != nil {
+	if err := json.Unmarshal(buildInfoJson, &buildInfo); err != nil {
 		log.Entry().Errorf("Error unmarshaling build info: %v\n", err)
 		return
 	}
