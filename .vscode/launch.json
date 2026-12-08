@@ -10,7 +10,7 @@
       "request": "launch",
       "mode": "auto",
       "program": "${workspaceFolder}/main.go",
-      "args": ["-l", "https://fuckingfast.co/sbappzvpqag3", "--savePath", "/Users/firasjelassi/Documents/GitHub/ffclient/test"]
+      "args": ["-l", "https://fuckingfast.co/sbappzvpqag3", "--savePath", "D:\\ff"]
     },
     {
       "name": "debug download",

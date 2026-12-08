@@ -65,6 +65,10 @@ func (f *failed) report(url string, err error) {
 // It takes a save path, input file path, and comma-separated links as input.
 // Returns an error if the download process fails completely.
 func ExecuteMultiDownload(savePath, inputFile, links string, concurrency uint8) error {
+	if _, err := os.Stat(savePath); os.IsNotExist(err) {
+		return err
+	}
+
 	wg := new(sync.WaitGroup)
 	spinnerProgress := mpb.New(mpb.WithWaitGroup(wg))
 
@@ -73,7 +77,7 @@ func ExecuteMultiDownload(savePath, inputFile, links string, concurrency uint8) 
 		return err
 	}
 
-	ffs := createFF(urls, wg, spinnerProgress)
+	ffs := createFF(urls, wg, spinnerProgress, savePath)
 	ffs = filterSlice(ffs)
 	batchedffs := batchForDownload(ffs, concurrency)
 
@@ -104,7 +108,7 @@ func ExecuteMultiDownload(savePath, inputFile, links string, concurrency uint8) 
 // createFF initializes FFDownloader instances for each URL with progress tracking.
 // Takes a slice of URLs, a wait group, and a progress bar container.
 // Returns a slice of initialized FFDownloader instances.
-func createFF(urls []string, wg *sync.WaitGroup, spinnerProgress *mpb.Progress) []*pkg.FFDownloader {
+func createFF(urls []string, wg *sync.WaitGroup, spinnerProgress *mpb.Progress, savePath string) []*pkg.FFDownloader {
 	ffs := make([]*pkg.FFDownloader, 0)
 
 	spinner := spinnerProgress.AddSpinner(int64(len(urls)), mpb.PrependDecorators(
@@ -116,7 +120,7 @@ func createFF(urls []string, wg *sync.WaitGroup, spinnerProgress *mpb.Progress) 
 	for _, url := range urls {
 		go func() {
 			defer wg.Done()
-			ff, err := pkg.NewFF(url, spinner)
+			ff, err := pkg.NewFF(url, savePath, spinner)
 			if err != nil {
 				failure.report(url, err)
 			}
@@ -134,6 +138,11 @@ func download(ffs []*pkg.FFDownloader, wg *sync.WaitGroup, savePath string) {
 	downloadProgressBar := mpb.New(mpb.WithWaitGroup(wg))
 	wg.Add(len(ffs))
 	for _, ff := range ffs {
+		if ff.Done() {
+			log.Entry().Infof("Skipping download for %q, file already exists: ", ff.FileName())
+			wg.Done()
+			continue
+		}
 		size := ff.FileSize()
 		bar := downloadProgressBar.AddBar(size,
 			mpb.PrependDecorators(

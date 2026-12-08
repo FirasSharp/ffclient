@@ -63,14 +63,16 @@ type FFDownloader struct {
 	fileName    string
 	fileSize    int64
 	done        bool
+	path        string
 }
 
 // NewFF creates a new FFDownloader instance and validates the provided page URL.
 // It takes a page URL string and a progress bar spinner as parameters.
 // Returns a new FFDownloader instance and an error if validation fails.
-func NewFF(pageUrl string, spinner *mpb.Bar) (*FFDownloader, error) {
+func NewFF(pageUrl, path string, spinner *mpb.Bar) (*FFDownloader, error) {
 	ff := new(FFDownloader)
 	ff.pageUrl = pageUrl
+	ff.path = path
 	return ff, ff.validateAndPrepareDownload(spinner)
 }
 
@@ -102,6 +104,11 @@ func (ff *FFDownloader) FileSize() int64 {
 // Done return true if the file is already downloaded, used to avoid re downloading in case of crash
 func (ff *FFDownloader) Done() bool {
 	return ff.done
+}
+
+// FullPath return the file path incl. file
+func (ff *FFDownloader) FullPath() string {
+	return filepath.Join(ff.path, ff.FileName())
 }
 
 // validateAndPrepareDownload validates the source URL, fetches page content,
@@ -161,7 +168,7 @@ func (ff *FFDownloader) Download(path string, bar *mpb.Bar) error {
 		return fmt.Errorf("download for %s failed with status: %v", ff.FileName(), resp.StatusCode)
 	}
 
-	destName := filepath.Join(path, ff.FileName())
+	destName := ff.FullPath()
 	dest, err := os.Create(destName)
 	if err != nil {
 		return err
@@ -172,6 +179,7 @@ func (ff *FFDownloader) Download(path string, bar *mpb.Bar) error {
 	if err != nil {
 		return err
 	}
+	defer resp.Body.Close()
 
 	defer func() {
 		_ = reader.Close()
@@ -295,6 +303,11 @@ func (ff *FFDownloader) parseFileName(contentDisposition string) (string, error)
 }
 
 func (ff *FFDownloader) setDone() error {
-	
+	fs, err := os.Stat(ff.FullPath())
+	if err != nil {
+		return err
+	}
+
+	ff.done = fs.Size() == ff.FileSize()
 	return nil
 }
