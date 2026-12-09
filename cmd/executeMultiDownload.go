@@ -139,7 +139,7 @@ func download(ffs []*pkg.FFDownloader, wg *sync.WaitGroup, savePath string) {
 	wg.Add(len(ffs))
 	for _, ff := range ffs {
 		if ff.Done() {
-			log.Entry().Infof("Skipping download for %q, file already exists: ", ff.FileName())
+			log.Entry().Infof("Skipping download for %q, file already fully downloaded: ", ff.FileName())
 			wg.Done()
 			continue
 		}
