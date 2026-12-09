@@ -304,7 +304,11 @@ func (ff *FFDownloader) parseFileName(contentDisposition string) (string, error)
 
 func (ff *FFDownloader) setDone() error {
 	fs, err := os.Stat(ff.FullPath())
+	
 	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
 		return err
 	}
 
