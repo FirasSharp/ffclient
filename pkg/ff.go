@@ -26,6 +26,7 @@ package pkg
 import (
 	"errors"
 	"fmt"
+	"mime"
 	"path/filepath"
 	"strings"
 	"time"
@@ -61,14 +62,17 @@ type FFDownloader struct {
 	isValid     bool
 	fileName    string
 	fileSize    int64
+	done        bool
+	path        string
 }
 
 // NewFF creates a new FFDownloader instance and validates the provided page URL.
 // It takes a page URL string and a progress bar spinner as parameters.
 // Returns a new FFDownloader instance and an error if validation fails.
-func NewFF(pageUrl string, spinner *mpb.Bar) (*FFDownloader, error) {
+func NewFF(pageUrl, path string, spinner *mpb.Bar) (*FFDownloader, error) {
 	ff := new(FFDownloader)
 	ff.pageUrl = pageUrl
+	ff.path = path
 	return ff, ff.validateAndPrepareDownload(spinner)
 }
 
@@ -92,6 +96,21 @@ func (ff *FFDownloader) FileName() string {
 	return ff.fileName
 }
 
+// FileSize returns the total size in bytes of the file.
+func (ff *FFDownloader) FileSize() int64 {
+	return ff.fileSize
+}
+
+// Done return true if the file is already downloaded, used to avoid re downloading in case of crash
+func (ff *FFDownloader) Done() bool {
+	return ff.done
+}
+
+// FullPath return the file path incl. file
+func (ff *FFDownloader) FullPath() string {
+	return filepath.Join(ff.path, ff.FileName())
+}
+
 // validateAndPrepareDownload validates the source URL, fetches page content,
 // extracts download URL and filename. It takes a progress bar spinner as parameter.
 // Returns an error if any step in the validation process fails.
@@ -103,17 +122,20 @@ func (ff *FFDownloader) validateAndPrepareDownload(spinner *mpb.Bar) error {
 		return errors.New("Invalid Url!")
 	}
 
-	err := ff.setFileName()
+	err := ff.extractDownloadURL(sourcePath)
 	if err != nil {
 		return err
 	}
 
-	err = ff.extractDownloadURL(sourcePath)
+	err = ff.setFileSizeAndFileSize()
 	if err != nil {
 		return err
 	}
 
-	err = ff.setFileSize()
+	err = ff.setDone()
+	if err != nil {
+		return err
+	}
 
 	ff.isValid = true
 	return nil
@@ -146,7 +168,7 @@ func (ff *FFDownloader) Download(path string, bar *mpb.Bar) error {
 		return fmt.Errorf("download for %s failed with status: %v", ff.FileName(), resp.StatusCode)
 	}
 
-	destName := filepath.Join(path, ff.FileName())
+	destName := ff.FullPath()
 	dest, err := os.Create(destName)
 	if err != nil {
 		return err
@@ -157,6 +179,7 @@ func (ff *FFDownloader) Download(path string, bar *mpb.Bar) error {
 	if err != nil {
 		return err
 	}
+	defer resp.Body.Close()
 
 	defer func() {
 		_ = reader.Close()
@@ -244,9 +267,9 @@ func (ff *FFDownloader) setFileName() error {
 	return nil
 }
 
-// setFileSize retrieves the size of a remote file via HTTP GET request.
-// Takes a URL and returns the file size in bytes or an error if the request fails.
-func (ff *FFDownloader) setFileSize() error {
+// setFileSizeAndFileSize retrieves the size and file name via HTTP GET request.
+// Takes a URL and set the file size in bytes and the filename, returns an error if the request fails.
+func (ff *FFDownloader) setFileSizeAndFileSize() error {
 	resp, err := client.Get(ff.DownloadUrl())
 	if err != nil {
 		return err
@@ -258,14 +281,33 @@ func (ff *FFDownloader) setFileSize() error {
 		return fmt.Errorf("server returned: %s", resp.Status)
 	}
 
-	if resp.ContentLength > 0 {
-		ff.fileSize = resp.ContentLength
-		return nil
+	if resp.ContentLength == 0 {
+		return fmt.Errorf("Content-Length not provided")
 	}
 
-	return fmt.Errorf("Content-Length not provided")
+	if len(resp.Header["Content-Disposition"]) == 0 {
+		return fmt.Errorf("Content-Disposition not provided")
+	}
+
+	ff.fileSize = resp.ContentLength
+	ff.fileName, err = ff.parseFileName(resp.Header["Content-Disposition"][0])
+	return nil
 }
 
-func (ff *FFDownloader) FileSize() int64 {
-	return ff.fileSize
+func (ff *FFDownloader) parseFileName(contentDisposition string) (string, error) {
+	_, filename, err := mime.ParseMediaType(contentDisposition)
+	if err != nil {
+		return "", err
+	}
+	return filename["filename"], nil
+}
+
+func (ff *FFDownloader) setDone() error {
+	fs, err := os.Stat(ff.FullPath())
+	if err != nil {
+		return err
+	}
+
+	ff.done = fs.Size() == ff.FileSize()
+	return nil
 }
